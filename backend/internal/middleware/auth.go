@@ -63,19 +63,44 @@ func AuthRequired(secret string) gin.HandlerFunc {
 func CORS(allowedOrigins []string) gin.HandlerFunc {
 	allowAll := false
 	allowed := make(map[string]struct{}, len(allowedOrigins))
+	var wildcardSuffixes []struct{ scheme, suffix string }
+
 	for _, o := range allowedOrigins {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
 		if o == "*" {
 			allowAll = true
+		} else if idx := strings.Index(o, "://*"); idx != -1 && strings.HasPrefix(o[idx+3:], "*.") {
+			wildcardSuffixes = append(wildcardSuffixes, struct{ scheme, suffix string }{
+				scheme: o[:idx+3],
+				suffix: o[idx+4:], // e.g. ".pages.dev"
+			})
+		} else if o != "" {
+			allowed[o] = struct{}{}
 		}
-		allowed[o] = struct{}{}
+	}
+
+	isAllowed := func(origin string) bool {
+		if allowAll {
+			return true
+		}
+		if _, ok := allowed[origin]; ok {
+			return true
+		}
+		for _, w := range wildcardSuffixes {
+			if strings.HasPrefix(origin, w.scheme) && strings.HasSuffix(origin, w.suffix) {
+				host := strings.TrimPrefix(origin, w.scheme)
+				if !strings.Contains(host, "/") && len(host) > len(w.suffix) {
+					return true
+				}
+			}
+		}
+		return false
 	}
 
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin != "" {
-			if allowAll {
-				c.Header("Access-Control-Allow-Origin", origin)
-			} else if _, ok := allowed[origin]; ok {
+			if isAllowed(origin) {
 				c.Header("Access-Control-Allow-Origin", origin)
 			}
 			c.Header("Vary", "Origin")
