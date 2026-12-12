@@ -4,6 +4,9 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -114,9 +117,56 @@ func main() {
 		authed.POST("/ai/chat", aiH.Chat)
 	}
 
+	// Serve built React frontend at / when frontend/dist is present (so a single
+	// Cloudflare Tunnel URL serves the UI, API, and /c/:id/ container previews).
+	if distDir := findFrontendDistDir(); distDir != "" {
+		log.Printf("serving frontend UI from %s", distDir)
+		indexPath := filepath.Join(distDir, "index.html")
+		r.Static("/assets", filepath.Join(distDir, "assets"))
+		r.GET("/", func(c *gin.Context) {
+			c.File(indexPath)
+		})
+		r.NoRoute(func(c *gin.Context) {
+			p := c.Request.URL.Path
+			if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/c/") {
+				c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+				return
+			}
+			clean := filepath.Clean(strings.TrimPrefix(p, "/"))
+			candidate := filepath.Join(distDir, clean)
+			if rel, err := filepath.Rel(distDir, candidate); err == nil && !strings.HasPrefix(rel, "..") {
+				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+					c.File(candidate)
+					return
+				}
+			}
+			c.File(indexPath)
+		})
+	}
+
 	addr := ":" + cfg.Port
 	log.Printf("Mini-Sumopod API listening on %s", addr)
 	if err := r.Run(addr); err != nil {
 		log.Fatalf("server exited: %v", err)
 	}
+}
+
+func findFrontendDistDir() string {
+	candidates := []string{
+		strings.TrimSpace(os.Getenv("FRONTEND_DIST_DIR")),
+		"../frontend/dist",
+		"./frontend/dist",
+	}
+	for _, dir := range candidates {
+		if dir == "" {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !info.IsDir() {
+			if abs, err := filepath.Abs(dir); err == nil {
+				return abs
+			}
+			return dir
+		}
+	}
+	return ""
 }

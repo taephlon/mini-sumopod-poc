@@ -91,7 +91,7 @@ func (h *ContainerHandler) List(c *gin.Context) {
 				)
 			}
 		}
-		it.PreviewURL = fmt.Sprintf("%s/c/%s/", h.Cfg.PublicBaseURL, it.ID)
+		it.PreviewURL = fmt.Sprintf("%s/c/%s/", resolvePublicBaseURL(c, h.Cfg.PublicBaseURL), it.ID)
 		items = append(items, it)
 	}
 
@@ -168,7 +168,7 @@ func (h *ContainerHandler) Deploy(c *gin.Context) {
 		return
 	}
 
-	item.PreviewURL = fmt.Sprintf("%s/c/%s/", h.Cfg.PublicBaseURL, item.ID)
+	item.PreviewURL = fmt.Sprintf("%s/c/%s/", resolvePublicBaseURL(c, h.Cfg.PublicBaseURL), item.ID)
 	c.JSON(http.StatusCreated, gin.H{
 		"container":   item,
 		"balance_idr": newBalance,
@@ -365,4 +365,24 @@ func (h *ContainerHandler) refundDeployFee(ctx context.Context, userID, original
 	}
 
 	return tx.Commit(ctx)
+}
+
+// resolvePublicBaseURL returns configured PUBLIC_BASE_URL when explicitly set to a
+// non-local host; otherwise it infers scheme + host from the incoming request (e.g.
+// Cloudflare Tunnel's X-Forwarded-Proto + Host) so preview links stay valid automatically.
+func resolvePublicBaseURL(c *gin.Context, configured string) string {
+	base := strings.TrimRight(strings.TrimSpace(configured), "/")
+	isLocalCfg := base == "" || strings.Contains(base, "localhost") || strings.Contains(base, "127.0.0.1")
+	if !isLocalCfg {
+		return base
+	}
+	host := strings.TrimSpace(c.Request.Host)
+	if host != "" && !strings.HasPrefix(host, "localhost") && !strings.HasPrefix(host, "127.0.0.1") {
+		scheme := "http"
+		if strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https") || c.Request.TLS != nil {
+			scheme = "https"
+		}
+		return scheme + "://" + host
+	}
+	return base
 }

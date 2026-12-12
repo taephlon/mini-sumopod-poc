@@ -117,7 +117,7 @@ func (h *WalletHandler) CreateTopup(c *gin.Context) {
 	} else {
 		mode = "local_mock"
 		providerRef = "MOCK-" + orderID
-		paymentURL = fmt.Sprintf("%s/api/wallet/simulate/%s", h.Cfg.PublicBaseURL, orderID)
+		paymentURL = fmt.Sprintf("%s/api/wallet/simulate/%s", resolvePublicBaseURL(c, h.Cfg.PublicBaseURL), orderID)
 	}
 
 	var txID string

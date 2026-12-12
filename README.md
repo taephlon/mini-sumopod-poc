@@ -32,27 +32,29 @@ docker-compose up -d
 ### 2. Configure & Run Go Backend
 ```bash
 cp backend/.env.example backend/.env
-# Edit backend/.env to add your SUMOPOD_API_KEY, SUMOPOD_WEBHOOK_TOKEN, and AI_API_KEY (Gemini/Groq)
+# Edit backend/.env to add your AI_API_KEY (Gemini/Groq/OpenRouter)
+# Optionally add SUMOPOD_API_KEY + SUMOPOD_WEBHOOK_TOKEN for live Sumopod Managed Payment Sandbox
+# (leaving SUMOPOD_API_KEY empty enables the built-in mock sandbox using the same atomic DB transaction)
 cd backend
 go run ./cmd/api
 ```
 
-### 3. Run React + Vite Frontend
+### 3. Run or Build React + Vite Frontend
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev      # dev server at http://localhost:5173
+# OR build once so the Go backend serves the UI directly at http://localhost:8080:
+npm run build
 ```
-Open `http://localhost:5173`.
 
-### 4. Expose Publicly via Cloudflare Tunnel (for Sumopod Webhooks & Live Demo)
+### 4. Expose Publicly via Cloudflare Tunnel (Live Demo & Webhooks)
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8080
 ```
-Set the generated `https://*.trycloudflare.com` URL as:
-- `PUBLIC_BASE_URL` in `backend/.env`
-- Webhook URL `https://<tunnel>.trycloudflare.com/api/webhooks/payment` in Sumopod Dashboard → Managed Payment → Settings → Webhook
-- `VITE_API_BASE_URL` when deploying `frontend/` to Cloudflare Pages
+- When `frontend/dist` is built, the generated `https://*.trycloudflare.com` URL serves the **entire app** (UI + API + `/c/:id/` container previews, with automatic tunnel host detection).
+- For live Sumopod Managed Payment Sandbox webhooks, set Webhook URL to `https://<tunnel>.trycloudflare.com/api/webhooks/payment` in Sumopod Dashboard → Managed Payment → Settings → Webhook.
+- You can also deploy `frontend/` separately to Cloudflare Pages by setting `VITE_API_BASE_URL=https://<tunnel>.trycloudflare.com` and adding your Pages domain to `CORS_ORIGIN` in `backend/.env`.
 
 ### Clean Environment Revert (Optional)
 If you installed the local toolchain via `./scripts/setup-env.sh`, you can completely remove Go, Docker, Docker data, and `cloudflared` anytime with:
