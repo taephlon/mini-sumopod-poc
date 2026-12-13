@@ -4,18 +4,20 @@ A lean, working cloud container + metered AI gateway platform built with **Go (G
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    User["Browser"] --> CF["Cloudflare Workers / Pages - React + Vite"]
+    CF -->|"HTTPS + JWT"| Tunnel["Cloudflare Tunnel - cloudflared"]
+    Tunnel --> API["Go API Control Plane - Gin :8080"]
+
+    API --> PG[("PostgreSQL 16")]
+    API --> Redis[("Redis 7 - Rate Limit")]
+    API --> Docker["Docker Engine Go SDK + /c/:id/ Proxy"]
+    API --> Pay["Sumopod Payment Sandbox / Mock"]
+    API --> AI["Gemini 3.5 Flash Lite - OpenAI Compat"]
 ```
-React + Vite (Cloudflare Pages / Local)
-            │ HTTPS + JWT
-            ▼
-   Go API Control Plane (Gin)
-   ├── Auth (bcrypt + JWT)
-   ├── Wallet & Sumopod Managed Payment Sandbox Webhook (atomic SELECT ... FOR UPDATE)
-   ├── Docker Engine Go SDK (/var/run/docker.sock) + Reverse Proxy (/c/:id/)
-   └── Metered AI Gateway (OpenAI-compatible upstream: Gemini / Groq / OpenRouter)
-        ├── PostgreSQL (users, transactions, containers, ai_logs)
-        └── Redis (per-user fixed-window rate limiter)
-```
+
+See [docs/architecture.md](docs/architecture.md) for the full Mermaid flowcharts (Wallet Top-Up & Idempotent Webhook sequence, Hardened Container Deploy & Auto-Refund flow, Metered AI Gateway sequence, and Database ER diagram — all compatible with GitHub and [mermaid.live](https://mermaid.live)).
 
 ## Key Engineering Highlights
 - **Atomic & Idempotent Billing:** Payment webhooks verify `X-Webhook-Token` (constant-time compare) and credit balances inside a PostgreSQL transaction using `SELECT ... FOR UPDATE`, preventing double-crediting on duplicate webhook deliveries. Database `CHECK (balance_idr >= 0)` enforces non-negative balances at the DB layer.
